@@ -358,7 +358,7 @@ function getOfficialVideoOverride(artist, song) {
     const VIDEO_CACHE_FILE = path.join(__dirname, "youtube-video-cache.json");
     const persistentVideoCache = new Map();
     const YOUTUBE_CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-    const YOUTUBE_CACHE_SELECTION_VERSION = 11;
+    const YOUTUBE_CACHE_SELECTION_VERSION = 12;
     function youtubeCacheValid(entry) {
         return entry && entry.selectionVersion === YOUTUBE_CACHE_SELECTION_VERSION &&
             Number.isFinite(entry.cachedAt) &&
@@ -3142,18 +3142,18 @@ function getOfficialVideoOverride(artist, song) {
         if (/\b(vevo|records|recordings|entertainment)\b/.test(channel)) score += 12;
         // Without an attributable uploader, prefer no video over a false match.
         if (/\b(fan|news|reaction|reactions|karaoke|tribute|cover channel)\b/.test(channel)) return -1000;
-        if (!artistChannel && !/\b(vevo|records|recordings)\b/.test(channel)) return -1000;
+        if (!artistChannel && !/\b(vevo|records|recordings)\b/.test(channel)) score -= 100;
         // Music-video evidence is mandatory; do not show interviews or unrelated
         // artist uploads merely because their description mentions the song.
         const musicVideoEvidence = /\b(official (music )?video|music video|official mv|vevo|hd video|video clip)\b/.test(title) ||
             (officialChannel && !/\b(live performance|performance|interview|rehearsal|teaser|audio)\b/.test(title));
-        if (!musicVideoEvidence) return -1000;
+        if (!musicVideoEvidence) score -= 100;
         if (/\b(lyric video|lyrics|lyrics on screen)\b/.test(title)) score -= 135;
         // Reject explicitly audio-only uploads when selecting a music video.
-        if (/\b(audio only|official audio|audio version|visual audio|audio)\b/.test(title) || /\btopic\b/.test(channel)) return -1000;
+        if (/\b(audio only|official audio|audio version|visual audio|audio)\b/.test(title) || /\btopic\b/.test(channel)) score -= 500;
         if (/\b(audio|topic)\b/.test(title)) score -= 90;
         // Topic channels are auto-generated track audio, not official music videos.
-        if (/\btopic\b/.test(channel)) score -= 260;
+        if (/\btopic\b/.test(channel)) score -= 100;
         if (/\bvisualizer\b/.test(title)) score -= 65;
         if (/\blive\b/.test(title)) score -= 95;
 
@@ -3257,7 +3257,7 @@ function getOfficialVideoOverride(artist, song) {
                 "?part=snippet" +
                 "&type=video" +
                 "&maxResults=35" +
-                "&safeSearch=moderate" +
+                "&videoEmbeddable=true&safeSearch=moderate" +
                 "&regionCode=US" +
                 "&q=" + encodeURIComponent(query) +
                 "&key=" + encodeURIComponent(YOUTUBE_API_KEY);
@@ -3301,7 +3301,7 @@ function getOfficialVideoOverride(artist, song) {
                         "VEVO official video"].filter(Boolean).join(" ");
                     const extraUrl = "https://www.googleapis.com/youtube/v3/search" +
                         "?part=snippet&type=video&maxResults=35" +
-                                "&safeSearch=moderate&regionCode=US" +
+                                "&videoEmbeddable=true&safeSearch=moderate&regionCode=US" +
                         "&q=" + encodeURIComponent(extraQuery) +
                         "&key=" + encodeURIComponent(YOUTUBE_API_KEY);
                     youtubeQuotaSpent += YOUTUBE_SEARCH_COST;
@@ -3331,11 +3331,11 @@ function getOfficialVideoOverride(artist, song) {
                     const broadenedSong = (noFeature || cleanSong || song || "")
                         .replace(/\s*[([]\s*remix\s*[)\]]/gi, "")
                         .trim();
-                    const plainQuery = [artist, broadenedSong, "music video"]
+                    const plainQuery = [artist, broadenedSong]
                         .filter(Boolean).join(" ");
                     const plainUrl = "https://www.googleapis.com/youtube/v3/search" +
                         "?part=snippet&type=video&maxResults=35" +
-                                "&safeSearch=moderate&regionCode=US" +
+                                "&videoEmbeddable=true&safeSearch=moderate&regionCode=US" +
                         "&q=" + encodeURIComponent(plainQuery) +
                         "&key=" + encodeURIComponent(YOUTUBE_API_KEY);
                     youtubeQuotaSpent += YOUTUBE_SEARCH_COST;
@@ -3363,7 +3363,7 @@ function getOfficialVideoOverride(artist, song) {
                     item && item.id && item.id.videoId &&
                     scoreYouTubeResult(item, artist, song) > -1000);
                 console.log("YOUTUBE CANDIDATE AUDIT:", allSearchResults.length, "search results;", candidates.length, "matching metadata and uploaders");
-                let detailedCandidates = candidates;
+                let detailedCandidates = [];
                 if (candidates.length) {
                     const ids = candidates.slice().sort((a, b) =>
                         scoreYouTubeResult(b, artist, song) - scoreYouTubeResult(a, artist, song))
