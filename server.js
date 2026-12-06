@@ -3422,7 +3422,8 @@ function getOfficialVideoOverride(artist, song) {
                     score: bestScore,
                     viewCount: best.statistics && best.statistics.viewCount
                         ? Number(best.statistics.viewCount) : null,
-                    query: query
+                    query: query,
+                    alternateVideoIds: detailedCandidates.filter(item => item.id.videoId !== best.id.videoId && item.status && item.status.embeddable === true && scoreYouTubeResult(item, artist, song) > -1000).sort((a,b) => scoreYouTubeResult(b, artist, song) - scoreYouTubeResult(a, artist, song)).slice(0, 4).map(item => item.id.videoId)
                 };
 
                 persistentVideoCache.set(cacheKey, {
@@ -3564,6 +3565,7 @@ function getOfficialVideoOverride(artist, song) {
                 artist: info.artist,
                 song: info.song,
                 videoId: match.videoId,
+                alternateVideoIds: match.alternateVideoIds || [],
                 videoTitle: match.videoTitle,
                 channelTitle: match.channelTitle,
                 thumbnail: match.thumbnail,
