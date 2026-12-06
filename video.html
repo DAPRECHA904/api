@@ -17,6 +17,7 @@
     .fallback{position:absolute;z-index:5;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8vw;background:radial-gradient(circle at 30% 50%,rgba(255,20,147,.22),transparent 30%),radial-gradient(circle at 70% 50%,rgba(0,217,255,.22),transparent 30%),#02051a}
     .fallback-title{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-weight:bold;font-size:clamp(48px,8vw,130px);background:linear-gradient(90deg,#ff4daf,#fff,#43ddff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 10px #ff1493) drop-shadow(0 0 20px #00d9ff)}
     .fallback-message{margin-top:2vh;font-size:clamp(16px,2vw,34px);color:#c8f7ff}.hidden{display:none}
+    .fallback{background-size:160% 160%;animation:tide 14s ease-in-out infinite alternate}.fallback-title{animation:glow 5s ease-in-out infinite alternate}@keyframes tide{from{background-position:0% 20%}to{background-position:100% 80%}}@keyframes glow{from{opacity:.78}to{opacity:1}}@media(prefers-reduced-motion:reduce){.fallback,.fallback-title{animation:none}}
     </style>
     </head>
     <body>
@@ -32,6 +33,7 @@
     let masterElapsed=0, masterAnchorLocal=Date.now(), pendingVideo=null;
     let requestInFlight=false, currentGeneration=null, blockedVideoId="", blockedTrackTitle="";
     let autoplayRetryTimer=null;
+    let failedVideos=new Set(), candidateVideos=[];
     let playbackWatchdog=null, playbackAttemptAt=0;
     let startupRetryKey="", startupRetryCount=0;
     let radioRequestInFlight=false;
@@ -92,10 +94,13 @@
     function onPlayerError(e){
       // Not every YouTube video permits embedded playback in SL viewers.
       if(!currentVideoId)return;
+      failedVideos.add(currentVideoId);
       blockedVideoId=currentVideoId;
       blockedTrackTitle=currentTrackTitle;
       clearCurrentVideo();
-      showFallback("This music video is unavailable in this viewer.","VIDEO UNAVAILABLE");
+      const next=candidateVideos.find(id=>!failedVideos.has(id));
+      if(next){blockedVideoId="";loadVideo(next,Math.max(0,getMasterElapsed()-VIDEO_SYNC_OFFSET_SECONDS),currentTrackTitle);return;}
+      showFallback("Enjoy the music on Slow Tide radio.","RADIO MODE");
       console.warn("Slow Tide player rejected video, error",e.data);
     }
 
@@ -113,7 +118,7 @@
 
     function loadVideo(videoId,elapsed,title){
       if(!videoId || (videoId===blockedVideoId && title===blockedTrackTitle))return;
-      const start=Math.max(0,Number(elapsed)||0)+VIDEO_SYNC_OFFSET_SECONDS;
+      const start=Math.max(0,(Number(elapsed)||0)+VIDEO_SYNC_OFFSET_SECONDS);
       const retryKey=title+"|"+videoId;
       if(startupRetryKey!==retryKey){startupRetryKey=retryKey;startupRetryCount=0;}
       if(!playerReady){
@@ -225,6 +230,7 @@
           videoRequestSequence++;
           currentTrackTitle=title;
           currentGeneration=null;
+          failedVideos.clear();candidateVideos=[];blockedVideoId="";blockedTrackTitle="";
           clearCurrentVideo();
           showFallback("Finding the new song's music video...","SONG CHANGED • SEARCHING");
           console.log("Slow Tide radio changed:",title);
@@ -263,6 +269,7 @@
           currentTrackTitle=receivedTitle;
           blockedVideoId="";
           blockedTrackTitle="";
+          failedVideos.clear();candidateVideos=[];
           showFallback("Finding the current music video...","SONG CHANGED • SEARCHING");
           console.log("Slow Tide detected song change:",receivedTitle);
         }
@@ -279,13 +286,10 @@
             showFallback("Synchronizing video with radio...","VIDEO DELAY • 20 SECONDS");
             return;
           }
-          if(d.videoId===blockedVideoId&&receivedTitle===blockedTrackTitle){
-            showFallback("This video cannot play in the current viewer.","VIDEO UNAVAILABLE");
-            return;
-          }
-          if(d.videoId!==currentVideoId){
-            loadVideo(d.videoId,d.songElapsedSeconds,receivedTitle);
-          }
+          candidateVideos=[d.videoId,...(Array.isArray(d.alternateVideoIds)?d.alternateVideoIds:[])];
+          const selected=candidateVideos.find(id=>!failedVideos.has(id));
+          if(!selected){showFallback("Enjoy the music on Slow Tide radio.","RADIO MODE");return;}
+          if(selected!==currentVideoId){blockedVideoId="";loadVideo(selected,d.songElapsedSeconds,receivedTitle);}
           return;
         }
 
