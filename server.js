@@ -288,6 +288,8 @@ app.get("/cloud.html", (req, res) => {
 // KNOWN OFFICIAL MUSIC VIDEO OVERRIDES
 // Keys are normalized "artist - song" strings. Add more known official videos here as needed.
 const OFFICIAL_VIDEO_OVERRIDES = {
+  // Official Sade artist-channel upload (1992).
+  "sade - no ordinary love": "_WcWHZc8s2I",
   // Monica - For You I Will (1997 music video; third-party upload, embedding may be restricted).
   "monica - for you i will": "qWHCNieTMg8",
   "mk xyz - one time": "cLwnojWx0Ac",
@@ -356,7 +358,7 @@ function getOfficialVideoOverride(artist, song) {
     const VIDEO_CACHE_FILE = path.join(__dirname, "youtube-video-cache.json");
     const persistentVideoCache = new Map();
     const YOUTUBE_CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-    const YOUTUBE_CACHE_SELECTION_VERSION = 10;
+    const YOUTUBE_CACHE_SELECTION_VERSION = 11;
     function youtubeCacheValid(entry) {
         return entry && entry.selectionVersion === YOUTUBE_CACHE_SELECTION_VERSION &&
             Number.isFinite(entry.cachedAt) &&
@@ -2348,7 +2350,7 @@ function getOfficialVideoOverride(artist, song) {
             )
 
             // Common station/video metadata noise that hurts LRCLIB matching
-            .replace(/\s*[\(\[][^)\]]*(?:official|visualizer|lyric video|lyrics video|lyrics? on screen|lyrics? onscreen|on[- ]screen lyrics|audio only|hd|4k)[^)\]]*[\)\]]\s*/gi, " ")
+            .replace(/\s*[\(\[][^)\]]*(?:official|visualizer|lyric video|lyrics video|lyrics? on screen|lyrics? onscreen|on[- ]screen lyrics|audio only|\bhq\b|\bhd\b|\buhd\b|\b4k\b|\b1080p\b|\b720p\b)[^)\]]*[\)\]]\s*/gi, " ")
             .replace(/\s+(?:official\s+)?(?:music\s+)?video\s*$/gi, "")
             .replace(/\s+(?:official\s+)?audio\s*$/gi, "")
             .replace(/\s+(?:lyrics?|visualizer|lyrics? on screen)\s*$/gi, "")
@@ -3070,7 +3072,7 @@ function getOfficialVideoOverride(artist, song) {
         // Channel labels often omit spaces, e.g. JamieFoxxVEVO.
         const compactArtist = wantedArtist.replace(/\s+/g, "");
         const compactChannel = channel.replace(/\s+/g, "");
-        return compactArtist.length >= 6 && [
+        return compactArtist.length >= 3 && [
             compactArtist, compactArtist + "vevo",
             compactArtist + "topic", compactArtist + "official"
         ].includes(compactChannel);
