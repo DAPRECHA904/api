@@ -69,6 +69,9 @@ app.get("/cloud.html", (req, res) => {
         "Connecting to Slow Tide...";
 
     let checking = false;
+    let radioPollToken = 0;
+    let lastMetadataSuccessAt = 0;
+    const RADIO_POLL_DEADLINE_MS = 45000;
 
     // A single stray/early radio title must not switch both TVs.
     // Require two consecutive observations from the selected station.
@@ -861,7 +864,8 @@ function getOfficialVideoOverride(artist, song) {
                                     2000000
                                 ) {
 
-                                    response.destroy();
+                                    response.destroy(new Error("Response exceeded size limit"));
+                                    reject(new Error("Response exceeded size limit"));
                                 }
                             }
                         );
@@ -886,6 +890,8 @@ function getOfficialVideoOverride(artist, song) {
                         );
 
 
+                        response.on("aborted", () => reject(new Error("Response aborted")));
+                        response.on("close", () => { if (!response.complete) reject(new Error("Response closed early")); });
                         response.on(
                             "error",
                             reject
@@ -2102,7 +2108,8 @@ function getOfficialVideoOverride(artist, song) {
 
 
         checking = true;
-
+        const pollToken = ++radioPollToken;
+        let deadline;
 
         const streamBeingChecked =
             currentStream;
@@ -2111,13 +2118,14 @@ function getOfficialVideoOverride(artist, song) {
         try {
 
             const title =
-                await getStreamTitle(
-                    streamBeingChecked
-                );
+                await Promise.race([
+                    getStreamTitle(streamBeingChecked),
+                    new Promise((_, reject) => { deadline = setTimeout(() => reject(new Error("Radio polling watchdog deadline")), RADIO_POLL_DEADLINE_MS); })
+                ]);
 
 
             if (
-                streamBeingChecked !==
+                pollToken !== radioPollToken || streamBeingChecked !==
                 currentStream
             ) {
 
@@ -2134,6 +2142,7 @@ function getOfficialVideoOverride(artist, song) {
 
 
             if (!cleaned) return;
+            lastMetadataSuccessAt = Date.now();
 
             if (cleaned === currentTitle) {
                 pendingRadioTitle = null;
@@ -2226,6 +2235,10 @@ function getOfficialVideoOverride(artist, song) {
 
         catch (error) {
 
+            if (pollToken !== radioPollToken) return;
+            pendingRadioTitle = null;
+            pendingRadioTitleCount = 0;
+            pendingRadioTitleStream = null;
             console.log(
                 "Metadata error:",
                 error.message
@@ -2243,8 +2256,8 @@ function getOfficialVideoOverride(artist, song) {
         }
 
         finally {
-
-            checking = false;
+            clearTimeout(deadline);
+            if (pollToken === radioPollToken) checking = false;
         }
     }
 
@@ -3679,6 +3692,8 @@ function getOfficialVideoOverride(artist, song) {
 
                 title:
                     currentTitle,
+                metadataLastSuccessAt: lastMetadataSuccessAt || null,
+                metadataStale: !lastMetadataSuccessAt || Date.now() - lastMetadataSuccessAt > 60000,
 
                 stream:
                     currentStream,
@@ -3839,6 +3854,9 @@ function getOfficialVideoOverride(artist, song) {
 
 
             if (changed) {
+                ++radioPollToken;
+                checking = false;
+                lastMetadataSuccessAt = 0;
                 pendingRadioTitle = null;
                 pendingRadioTitleCount = 0;
                 pendingRadioTitleStream = null;
